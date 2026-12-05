@@ -7,7 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @Entity
-@Table(name = "users")   // "user" is a reserved word in H2, so we use "users"
+@Table(name = "users")   // "user" is a reserved SQL word
 @Getter
 @Setter
 @NoArgsConstructor

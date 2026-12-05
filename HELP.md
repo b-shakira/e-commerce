@@ -57,7 +57,7 @@ Run backend tests with:
 .\mvnw.cmd test
 ```
 
-The integration tests use an isolated H2 database; the running application uses MySQL.
+Service tests use Mockito mocks for repositories, and controller tests use MockMvc with mocked services. They do not connect to a database. The application uses MySQL when run.
 
 ## Git workflow
 

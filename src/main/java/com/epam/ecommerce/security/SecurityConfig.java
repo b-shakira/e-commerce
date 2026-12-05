@@ -80,6 +80,7 @@ public class SecurityConfig {
                         // Admin user management
                         .requestMatchers(HttpMethod.GET, "/api/users").hasRole("ADMIN")
                         .requestMatchers(HttpMethod.DELETE, "/api/users/**").hasRole("ADMIN")
+                        .requestMatchers("/api/wishlist/**").hasRole("CUSTOMER")
                         // Everything else requires authentication
                         .anyRequest().authenticated()
                 )

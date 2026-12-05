@@ -1,5 +1,14 @@
 import { useEffect, useState } from "react";
 import { apiRequest } from "./api.js";
+import AccountPage from "./pages/AccountPage.jsx";
+import AdminProductsPage from "./pages/AdminProductsPage.jsx";
+import CartPage from "./pages/CartPage.jsx";
+import CustomersPage from "./pages/CustomersPage.jsx";
+import OrdersPage from "./pages/OrdersPage.jsx";
+import ProfilePage from "./pages/ProfilePage.jsx";
+import ProductFormPage from "./pages/ProductFormPage.jsx";
+import ShopPage from "./pages/ShopPage.jsx";
+import WishlistPage from "./pages/WishlistPage.jsx";
 
 const emptyProduct = {
   name: "",
@@ -9,13 +18,14 @@ const emptyProduct = {
   stockQuantity: "",
 };
 
-const priceFormatter = new Intl.NumberFormat("en-IN", {
-  style: "currency",
-  currency: "INR",
-});
-
-function formatPrice(value) {
-  return priceFormatter.format(Number(value));
+function buildProductQuery(filters) {
+  const params = new URLSearchParams();
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value.trim()) {
+      params.set(key, value.trim());
+    }
+  });
+  return params.size ? `/search?${params.toString()}` : "";
 }
 
 function readSession() {
@@ -33,8 +43,15 @@ function App() {
   const [view, setView] = useState("shop");
   const [authMode, setAuthMode] = useState("login");
   const [products, setProducts] = useState([]);
+  const [productsLoading, setProductsLoading] = useState(true);
   const [cart, setCart] = useState(null);
   const [orders, setOrders] = useState([]);
+  const [customers, setCustomers] = useState([]);
+  const [customersLoading, setCustomersLoading] = useState(false);
+  const [profile, setProfile] = useState(null);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [wishlist, setWishlist] = useState([]);
+  const [wishlistLoading, setWishlistLoading] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [busy, setBusy] = useState(false);
@@ -42,6 +59,7 @@ function App() {
   const [quantities, setQuantities] = useState({});
   const [productForm, setProductForm] = useState(emptyProduct);
   const [editingProductId, setEditingProductId] = useState(null);
+  const [sortBy, setSortBy] = useState("featured");
   const isAdmin = session?.role === "ADMIN";
 
   useEffect(() => {
@@ -52,10 +70,20 @@ function App() {
     if (!session) {
       setCart(null);
       setOrders([]);
+      setProfile(null);
+      setWishlist([]);
       return;
     }
     loadCart(session).catch((requestError) => setError(requestError.message));
   }, [session]);
+
+  useEffect(() => {
+    if (!session || isAdmin) {
+      setWishlist([]);
+      return;
+    }
+    loadWishlist(session).catch((requestError) => setError(requestError.message));
+  }, [session, isAdmin]);
 
   useEffect(() => {
     if (view === "orders" && session) {
@@ -63,9 +91,25 @@ function App() {
     }
   }, [view, session]);
 
+  useEffect(() => {
+    if (view === "customers" && isAdmin && session) {
+      loadCustomers(session).catch((requestError) => setError(requestError.message));
+    }
+  }, [view, session, isAdmin]);
+
+  useEffect(() => {
+    if (view === "profile" && session && !isAdmin) {
+      loadProfile(session).catch((requestError) => setError(requestError.message));
+    }
+  }, [view, session, isAdmin]);
+
   async function loadProducts(query = "") {
-    const result = await apiRequest(`/api/products${query}`);
-    setProducts(result);
+    setProductsLoading(true);
+    try {
+      setProducts(await apiRequest(`/api/products${query}`));
+    } finally {
+      setProductsLoading(false);
+    }
   }
 
   async function loadCart(currentSession) {
@@ -76,6 +120,37 @@ function App() {
     setError("");
     const endpoint = currentSession.role === "ADMIN" ? "/api/orders/all" : "/api/orders/history";
     setOrders(await apiRequest(endpoint, { token: currentSession.token }));
+  }
+
+  async function loadCustomers(currentSession) {
+    setError("");
+    setCustomersLoading(true);
+    try {
+      const users = await apiRequest("/api/users", { token: currentSession.token });
+      setCustomers(users.filter((user) => user.role === "CUSTOMER"));
+    } finally {
+      setCustomersLoading(false);
+    }
+  }
+
+  async function loadProfile(currentSession) {
+    setError("");
+    setProfileLoading(true);
+    try {
+      setProfile(await apiRequest("/api/users/me", { token: currentSession.token }));
+    } finally {
+      setProfileLoading(false);
+    }
+  }
+
+  async function loadWishlist(currentSession) {
+    setError("");
+    setWishlistLoading(true);
+    try {
+      setWishlist(await apiRequest("/api/wishlist", { token: currentSession.token }));
+    } finally {
+      setWishlistLoading(false);
+    }
   }
 
   async function runAction(action, successMessage) {
@@ -142,16 +217,12 @@ function App() {
 
   async function searchProducts(event) {
     event.preventDefault();
-    const params = new URLSearchParams();
-    Object.entries(filters).forEach(([key, value]) => {
-      if (value.trim()) {
-        params.set(key, value.trim());
-      }
-    });
-    await runAction(
-      () => loadProducts(params.size ? `/search?${params.toString()}` : ""),
-      "",
-    );
+    if (filters.minPrice && filters.maxPrice && Number(filters.minPrice) > Number(filters.maxPrice)) {
+      setNotice("");
+      setError("Minimum price cannot be greater than maximum price.");
+      return;
+    }
+    await runAction(() => loadProducts(buildProductQuery(filters)), "");
   }
 
   async function resetSearch() {
@@ -166,24 +237,27 @@ function App() {
       return;
     }
     const quantity = Number(quantities[product.id] || 1);
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > product.stockQuantity) {
+      setNotice("");
+      setError(`Choose a quantity between 1 and ${product.stockQuantity}.`);
+      return;
+    }
     await runAction(async () => {
       const params = new URLSearchParams({ productId: product.id, quantity });
-      const nextCart = await apiRequest(`/api/cart/items?${params}`, {
+      setCart(await apiRequest(`/api/cart/items?${params}`, {
         method: "POST",
         token: session.token,
-      });
-      setCart(nextCart);
+      }));
+      setView("cart");
     }, `${product.name} added to your cart.`);
   }
 
   async function removeFromCart(productId) {
     await runAction(async () => {
-      setCart(
-        await apiRequest(`/api/cart/items/${productId}`, {
-          method: "DELETE",
-          token: session.token,
-        }),
-      );
+      setCart(await apiRequest(`/api/cart/items/${productId}`, {
+        method: "DELETE",
+        token: session.token,
+      }));
     }, "Item removed from your cart.");
   }
 
@@ -195,6 +269,45 @@ function App() {
     }, "Your order has been placed.");
   }
 
+  async function toggleWishlist(product) {
+    if (!session || isAdmin) {
+      setView("account");
+      setError("Sign in as a customer to save products to your wishlist.");
+      return;
+    }
+
+    const alreadySaved = wishlist.some((item) => item.id === product.id);
+    await runAction(async () => {
+      if (alreadySaved) {
+        await apiRequest(`/api/wishlist/${product.id}`, {
+          method: "DELETE",
+          token: session.token,
+        });
+        setWishlist((current) => current.filter((item) => item.id !== product.id));
+      } else {
+        const savedProduct = await apiRequest(`/api/wishlist/${product.id}`, {
+          method: "POST",
+          token: session.token,
+        });
+        setWishlist((current) => current.some((item) => item.id === savedProduct.id)
+          ? current
+          : [...current, savedProduct]);
+      }
+    }, alreadySaved ? "Removed from your wishlist." : "Added to your wishlist.");
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+    await runAction(async () => {
+      const updatedProfile = await apiRequest("/api/users/me", {
+        method: "PUT",
+        body: { fullName: profile.fullName, address: profile.address },
+        token: session.token,
+      });
+      setProfile(updatedProfile);
+    }, "Profile updated.");
+  }
+
   function startProductEdit(product) {
     setEditingProductId(product.id);
     setProductForm({
@@ -204,11 +317,17 @@ function App() {
       price: String(product.price),
       stockQuantity: String(product.stockQuantity),
     });
+    setView("product-form");
   }
 
   function resetProductForm() {
     setEditingProductId(null);
     setProductForm(emptyProduct);
+  }
+
+  function startNewProduct() {
+    resetProductForm();
+    setView("product-form");
   }
 
   async function saveProduct(event) {
@@ -219,9 +338,7 @@ function App() {
       stockQuantity: Number(productForm.stockQuantity),
     };
     await runAction(async () => {
-      const endpoint = editingProductId
-        ? `/api/products/${editingProductId}`
-        : "/api/products";
+      const endpoint = editingProductId ? `/api/products/${editingProductId}` : "/api/products";
       await apiRequest(endpoint, {
         method: editingProductId ? "PUT" : "POST",
         body,
@@ -229,6 +346,7 @@ function App() {
       });
       resetProductForm();
       await loadProducts();
+      setView("admin");
     }, editingProductId ? "Product updated." : "Product created.");
   }
 
@@ -245,7 +363,28 @@ function App() {
     }, "Product deleted.");
   }
 
+  async function deleteCustomer(customer) {
+    if (!window.confirm(`Delete ${customer.fullName || customer.username}? Their cart and order history will also be deleted.`)) {
+      return;
+    }
+    await runAction(async () => {
+      await apiRequest(`/api/users/${customer.id}`, {
+        method: "DELETE",
+        token: session.token,
+      });
+      await loadCustomers(session);
+    }, "Customer deleted.");
+  }
+
   const cartCount = cart?.items?.reduce((total, item) => total + item.quantity, 0) || 0;
+  const displayedProducts = [...products];
+  if (sortBy === "price-low") {
+    displayedProducts.sort((first, second) => first.price - second.price);
+  } else if (sortBy === "price-high") {
+    displayedProducts.sort((first, second) => second.price - first.price);
+  } else if (sortBy === "name") {
+    displayedProducts.sort((first, second) => first.name.localeCompare(second.name));
+  }
 
   return (
     <div className="app-shell">
@@ -255,18 +394,27 @@ function App() {
           <span>everyday<span className="brand-light">/market</span></span>
         </button>
         <nav className="main-nav" aria-label="Main navigation">
-          <button className={view === "shop" ? "nav-link active" : "nav-link"} onClick={() => setView("shop")}>
-            Shop
-          </button>
+          <button className={view === "shop" ? "nav-link active" : "nav-link"} onClick={() => setView("shop")}>Shop</button>
           {session && (
             <button className={view === "orders" ? "nav-link active" : "nav-link"} onClick={() => setView("orders")}>
               {isAdmin ? "Orders" : "My orders"}
             </button>
           )}
+          {session && !isAdmin && (
+            <>
+              <button className={view === "profile" ? "nav-link active" : "nav-link"} onClick={() => setView("profile")}>Profile</button>
+              <button className={view === "wishlist" ? "nav-link active" : "nav-link"} onClick={() => setView("wishlist")}>Wishlist</button>
+            </>
+          )}
           {isAdmin && (
-            <button className={view === "admin" ? "nav-link active" : "nav-link"} onClick={() => setView("admin")}>
-              Manage products
-            </button>
+            <>
+              <button className={view === "admin" || view === "product-form" ? "nav-link active" : "nav-link"} onClick={() => setView("admin")}>
+                Manage products
+              </button>
+              <button className={view === "customers" ? "nav-link active" : "nav-link"} onClick={() => setView("customers")}>
+                Customers
+              </button>
+            </>
           )}
         </nav>
         <div className="header-actions">
@@ -277,16 +425,14 @@ function App() {
                 {session.username} <span className="role-label">{session.role}</span>
               </span>
               {!isAdmin && (
-                <button className="cart-button" onClick={() => setView("shop")} aria-label={`Cart with ${cartCount} items`}>
+                <button className="cart-button" onClick={() => setView("cart")} aria-label={`Cart with ${cartCount} items`}>
                   Bag <span>{cartCount}</span>
                 </button>
               )}
               <button className="text-button" onClick={signOut}>Sign out</button>
             </>
           ) : (
-            <button className="button button-dark button-small" onClick={() => setView("account")}>
-              Sign in
-            </button>
+            <button className="button button-dark button-small" onClick={() => setView("account")}>Sign in</button>
           )}
         </div>
       </header>
@@ -296,222 +442,85 @@ function App() {
         {notice && <div className="alert alert-success" role="status">{notice}</div>}
 
         {view === "shop" && (
-          <>
-            <section className="hero">
-              <div className="hero-copy">
-                <span className="eyebrow">Good finds, made simple</span>
-                <h1>Everyday essentials.<br /><span>Thoughtfully chosen.</span></h1>
-                <p>Discover useful pieces for work, home, and everything in between.</p>
-                <a className="button button-dark" href="#catalog">Explore the collection <span aria-hidden="true">→</span></a>
-              </div>
-              <div className="hero-art" aria-hidden="true">
-                <div className="art-card art-card-back"><span>01</span><strong>Made for<br />your day.</strong></div>
-                <div className="art-card art-card-front"><span className="art-orbit" /><span className="art-caption">THE EVERYDAY EDIT</span></div>
-                <span className="hero-sparkle">✳</span>
-              </div>
-            </section>
-
-            <section className="catalog-section" id="catalog">
-              <div className="section-heading">
-                <div>
-                  <span className="eyebrow">Curated for you</span>
-                  <h2>Shop the collection</h2>
-                </div>
-                <span className="result-count">{products.length} items</span>
-              </div>
-              <form className="filter-bar" onSubmit={searchProducts}>
-                <label className="filter-field">
-                  <span>Search products</span>
-                  <input value={filters.name} onChange={(event) => setFilters({ ...filters, name: event.target.value })} placeholder="Try “wireless mouse”" />
-                </label>
-                <label className="filter-field">
-                  <span>Category</span>
-                  <input value={filters.category} onChange={(event) => setFilters({ ...filters, category: event.target.value })} placeholder="Electronics, books..." />
-                </label>
-                <label className="filter-field filter-price">
-                  <span>Min price</span>
-                  <input type="number" min="0" value={filters.minPrice} onChange={(event) => setFilters({ ...filters, minPrice: event.target.value })} placeholder="0" />
-                </label>
-                <label className="filter-field filter-price">
-                  <span>Max price</span>
-                  <input type="number" min="0" value={filters.maxPrice} onChange={(event) => setFilters({ ...filters, maxPrice: event.target.value })} placeholder="Any" />
-                </label>
-                <button className="button button-dark" type="submit" disabled={busy}>Search</button>
-                <button className="button button-quiet" type="button" onClick={resetSearch}>Reset</button>
-              </form>
-
-              <div className={session && !isAdmin ? "shop-layout has-cart" : "shop-layout"}>
-                <div className="product-grid">
-                  {products.map((product, index) => (
-                    <article className="product-card" key={product.id}>
-                      <div className={`product-art product-art-${index % 4}`}>
-                        <span className="product-category">{product.category}</span>
-                        <span className="product-symbol">{["✳", "◒", "▱", "◈"][index % 4]}</span>
-                      </div>
-                      <div className="product-info">
-                        <div className="product-title-row">
-                          <h3>{product.name}</h3>
-                          <strong>{formatPrice(product.price)}</strong>
-                        </div>
-                        <p>{product.description || "A thoughtful pick for everyday use."}</p>
-                        <div className="product-actions">
-                          <span className={product.stockQuantity > 0 ? "stock-label" : "stock-label out-of-stock"}>
-                            {product.stockQuantity > 0 ? `${product.stockQuantity} available` : "Out of stock"}
-                          </span>
-                          {!isAdmin && (
-                            <div className="add-actions">
-                              <input
-                                aria-label={`Quantity for ${product.name}`}
-                                type="number"
-                                min="1"
-                                max={product.stockQuantity}
-                                value={quantities[product.id] || 1}
-                                onChange={(event) => setQuantities({ ...quantities, [product.id]: event.target.value })}
-                              />
-                              <button className="add-button" onClick={() => addToCart(product)} disabled={product.stockQuantity < 1 || busy}>
-                                Add <span aria-hidden="true">+</span>
-                              </button>
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    </article>
-                  ))}
-                  {products.length === 0 && <div className="empty-state">No products match those filters. Try a broader search.</div>}
-                </div>
-
-                {session && !isAdmin && (
-                  <aside className="cart-panel">
-                    <div className="cart-panel-heading">
-                      <div><span className="eyebrow">Your selection</span><h2>Your bag <span>{cartCount}</span></h2></div>
-                      <span className="bag-icon">⌑</span>
-                    </div>
-                    {cart?.items?.length ? (
-                      <>
-                        <div className="cart-items">
-                          {cart.items.map((item) => (
-                            <div className="cart-item" key={item.productId}>
-                              <div className="mini-product-art">{item.productName.charAt(0)}</div>
-                              <div className="cart-item-copy">
-                                <strong>{item.productName}</strong>
-                                <span>Qty {item.quantity} · {formatPrice(item.price)}</span>
-                              </div>
-                              <div className="cart-item-end">
-                                <strong>{formatPrice(item.subtotal)}</strong>
-                                <button onClick={() => removeFromCart(item.productId)} aria-label={`Remove ${item.productName}`}>Remove</button>
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                        <div className="cart-total"><span>Subtotal</span><strong>{formatPrice(cart.totalPrice)}</strong></div>
-                        <button className="button button-dark button-full" onClick={placeOrder} disabled={busy}>Place order <span aria-hidden="true">→</span></button>
-                      </>
-                    ) : (
-                      <p className="empty-cart">Your bag is ready for something good.</p>
-                    )}
-                  </aside>
-                )}
-              </div>
-            </section>
-          </>
+          <ShopPage
+            products={products}
+            displayedProducts={displayedProducts}
+            productsLoading={productsLoading}
+            hasError={Boolean(error)}
+            filters={filters}
+            setFilters={setFilters}
+            sortBy={sortBy}
+            setSortBy={setSortBy}
+            searchProducts={searchProducts}
+            resetSearch={resetSearch}
+            isAdmin={isAdmin}
+            wishlistIds={wishlist.map((item) => item.id)}
+            toggleWishlist={toggleWishlist}
+            quantities={quantities}
+            setQuantities={setQuantities}
+            addToCart={addToCart}
+            busy={busy}
+          />
         )}
-
-        {view === "account" && (
-          <section className="account-layout">
-            <div className="account-intro">
-              <span className="eyebrow">Your everyday, elevated</span>
-              <h1>{authMode === "login" ? "Welcome back." : "A good choice."}</h1>
-              <p>Sign in to manage your bag and keep track of your orders.</p>
-              <div className="account-note"><span>✳</span> One account, a smoother shopping experience.</div>
-            </div>
-            <form className="form-card auth-card" onSubmit={submitAuth}>
-              <div className="form-card-heading">
-                <span className="eyebrow">{authMode === "login" ? "Your account" : "Join the community"}</span>
-                <h2>{authMode === "login" ? "Sign in" : "Create account"}</h2>
-              </div>
-              {authMode === "register" && (
-                <>
-                  <label>Full name<input name="fullName" autoComplete="name" /></label>
-                  <label>Email<input name="email" type="email" autoComplete="email" required /></label>
-                </>
-              )}
-              <label>Username<input name="username" autoComplete="username" required /></label>
-              <label>Password<input name="password" type="password" autoComplete={authMode === "login" ? "current-password" : "new-password"} required /></label>
-              {authMode === "register" && <label>Address<input name="address" autoComplete="street-address" /></label>}
-              <button className="button button-dark button-full" type="submit" disabled={busy}>
-                {busy ? "Please wait..." : authMode === "login" ? "Sign in" : "Create account"}
-              </button>
-              <p className="form-switch">
-                {authMode === "login" ? "New here?" : "Already have an account?"}{" "}
-                <button type="button" onClick={() => setAuthMode(authMode === "login" ? "register" : "login")}>
-                  {authMode === "login" ? "Create an account" : "Sign in"}
-                </button>
-              </p>
-            </form>
-          </section>
+        {view === "account" && <AccountPage authMode={authMode} setAuthMode={setAuthMode} submitAuth={submitAuth} busy={busy} />}
+        {view === "orders" && session && <OrdersPage orders={orders} isAdmin={isAdmin} />}
+        {view === "profile" && session && !isAdmin && (
+          <ProfilePage
+            profile={profile}
+            setProfile={setProfile}
+            profileLoading={profileLoading}
+            onSave={saveProfile}
+            busy={busy}
+          />
         )}
-
-        {view === "orders" && (
-          <section className="content-section">
-            <div className="section-heading">
-              <div><span className="eyebrow">{isAdmin ? "Store operations" : "Your account"}</span><h1>{isAdmin ? "All orders" : "Order history"}</h1></div>
-              <span className="result-count">{orders.length} orders</span>
-            </div>
-            {orders.length ? (
-              <div className="orders-list">
-                {orders.map((order) => (
-                  <article className="order-card" key={order.id}>
-                    <div className="order-header">
-                      <div><span className="eyebrow">Order #{order.id}</span><strong>{new Date(order.orderDate).toLocaleDateString()}</strong></div>
-                      <span className="order-status">{order.status}</span>
-                    </div>
-                    <div className="order-items">
-                      {order.items.map((item, index) => <span key={`${order.id}-${index}`}>{item.productName} <small>× {item.quantity}</small></span>)}
-                    </div>
-                    <div className="order-total"><span>Total</span><strong>{formatPrice(order.totalAmount)}</strong></div>
-                  </article>
-                ))}
-              </div>
-            ) : <div className="empty-state">No orders yet. Your next great find is waiting.</div>}
-          </section>
+        {view === "wishlist" && session && !isAdmin && (
+          <WishlistPage
+            products={wishlist}
+            loading={wishlistLoading}
+            onRemove={toggleWishlist}
+            onAddToCart={addToCart}
+            busy={busy}
+          />
         )}
-
+        {view === "cart" && session && !isAdmin && (
+          <CartPage
+            cart={cart}
+            cartCount={cartCount}
+            removeFromCart={removeFromCart}
+            placeOrder={placeOrder}
+            busy={busy}
+            onContinueShopping={() => setView("shop")}
+          />
+        )}
         {view === "admin" && isAdmin && (
-          <section className="content-section">
-            <div className="section-heading">
-              <div><span className="eyebrow">Store operations</span><h1>Product management</h1></div>
-              <button className="button button-quiet" onClick={() => setView("orders")}>View all orders →</button>
-            </div>
-            <div className="admin-layout">
-              <form className="form-card product-form" onSubmit={saveProduct}>
-                <div className="form-card-heading">
-                  <span className="eyebrow">{editingProductId ? `Editing product #${editingProductId}` : "Inventory"}</span>
-                  <h2>{editingProductId ? "Update product" : "Add a product"}</h2>
-                </div>
-                <label>Product name<input value={productForm.name} onChange={(event) => setProductForm({ ...productForm, name: event.target.value })} required /></label>
-                <label>Description<textarea rows="3" value={productForm.description} onChange={(event) => setProductForm({ ...productForm, description: event.target.value })} /></label>
-                <label>Category<input value={productForm.category} onChange={(event) => setProductForm({ ...productForm, category: event.target.value })} required /></label>
-                <div className="form-row">
-                  <label>Price<input type="number" min="0.01" step="0.01" value={productForm.price} onChange={(event) => setProductForm({ ...productForm, price: event.target.value })} required /></label>
-                  <label>Stock<input type="number" min="0" step="1" value={productForm.stockQuantity} onChange={(event) => setProductForm({ ...productForm, stockQuantity: event.target.value })} required /></label>
-                </div>
-                <button className="button button-dark button-full" type="submit" disabled={busy}>{editingProductId ? "Save changes" : "Add product"}</button>
-                {editingProductId && <button className="button button-quiet button-full" type="button" onClick={resetProductForm}>Cancel editing</button>}
-              </form>
-              <div className="inventory-list">
-                <div className="inventory-heading"><h2>Current products</h2><span>{products.length} items</span></div>
-                {products.map((product) => (
-                  <article className="inventory-row" key={product.id}>
-                    <div className="mini-product-art">{product.name.charAt(0)}</div>
-                    <div className="inventory-copy"><strong>{product.name}</strong><span>{product.category} · {product.stockQuantity} in stock</span></div>
-                    <strong>{formatPrice(product.price)}</strong>
-                    <button className="text-button" onClick={() => startProductEdit(product)}>Edit</button>
-                    <button className="danger-button" onClick={() => deleteProduct(product)}>Delete</button>
-                  </article>
-                ))}
-              </div>
-            </div>
-          </section>
+          <AdminProductsPage
+            products={products}
+            onAddProduct={startNewProduct}
+            onViewOrders={() => setView("orders")}
+            onEditProduct={startProductEdit}
+            onDeleteProduct={deleteProduct}
+          />
+        )}
+        {view === "product-form" && isAdmin && (
+          <ProductFormPage
+            productForm={productForm}
+            setProductForm={setProductForm}
+            editingProductId={editingProductId}
+            saveProduct={saveProduct}
+            onCancel={() => {
+              resetProductForm();
+              setView("admin");
+            }}
+            busy={busy}
+          />
+        )}
+        {view === "customers" && isAdmin && (
+          <CustomersPage
+            customers={customers}
+            customersLoading={customersLoading}
+            onDeleteCustomer={deleteCustomer}
+            busy={busy}
+          />
         )}
       </main>
       <footer className="footer">

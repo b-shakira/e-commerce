@@ -14,6 +14,9 @@ import java.util.stream.Collectors;
 @NoArgsConstructor
 public class OrderDto {
     private Long id;
+    private Long customerId;
+    private String customerName;
+    private String customerUsername;
     private LocalDateTime orderDate;
     private String status;
     private double totalAmount;
@@ -31,6 +34,11 @@ public class OrderDto {
     }
 
     public static OrderDto fromEntity(Order order) {
+        String customerName = order.getUser().getFullName();
+        if (customerName == null || customerName.isBlank()) {
+            customerName = order.getUser().getUsername();
+        }
+
         List<OrderItemDto> itemDtos = order.getItems().stream()
                 .map(item -> new OrderItemDto(
                         item.getProductId(),
@@ -43,6 +51,9 @@ public class OrderDto {
 
         return new OrderDto(
                 order.getId(),
+                order.getUser().getId(),
+                customerName,
+                order.getUser().getUsername(),
                 order.getOrderDate(),
                 order.getStatus().name(),
                 order.getTotalAmount(),

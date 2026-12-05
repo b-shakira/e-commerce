@@ -3,6 +3,9 @@ package com.epam.ecommerce.model;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.ArrayList;
+import java.util.List;
+
 @Entity
 @Table(name = "products")
 @Getter
@@ -30,4 +33,8 @@ public class Product {
 
     @Column(nullable = false)
     private int stockQuantity;
+
+    @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<WishlistItem> wishlistItems = new ArrayList<>();
 }

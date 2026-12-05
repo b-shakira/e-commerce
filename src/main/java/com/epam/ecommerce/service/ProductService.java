@@ -10,6 +10,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -19,31 +22,53 @@ public class ProductService {
 
     @PostConstruct
     public void initProducts() {
-        if (productRepository.count() == 0) {
-            productRepository.save(Product.builder()
-                    .name("Laptop")
-                    .description("High-performance laptop")
-                    .category("Electronics")
-                    .price(65000.0)
-                    .stockQuantity(10)
-                    .build());
+        Set<String> existingNames = productRepository.findAll().stream()
+                .map(Product::getName)
+                .map(name -> name.toLowerCase(Locale.ROOT))
+                .collect(Collectors.toSet());
 
-            productRepository.save(Product.builder()
-                    .name("Wireless Mouse")
-                    .description("Ergonomic wireless mouse")
-                    .category("Electronics")
-                    .price(1200.0)
-                    .stockQuantity(50)
-                    .build());
+        List<Product> missingProducts = starterProducts().stream()
+                .filter(product -> !existingNames.contains(product.getName().toLowerCase(Locale.ROOT)))
+                .toList();
 
-            productRepository.save(Product.builder()
-                    .name("Java Programming Book")
-                    .description("Learn Spring Boot and Java")
-                    .category("Books")
-                    .price(850.0)
-                    .stockQuantity(25)
-                    .build());
+        if (!missingProducts.isEmpty()) {
+            productRepository.saveAll(missingProducts);
         }
+    }
+
+    private List<Product> starterProducts() {
+        return List.of(
+                starterProduct("Laptop", "High-performance laptop for work and study", "Electronics", 65000.0, 10),
+                starterProduct("Wireless Mouse", "Ergonomic wireless mouse", "Electronics", 1200.0, 50),
+                starterProduct("Java Programming Book", "Learn Spring Boot and Java", "Books", 850.0, 25),
+                starterProduct("Mechanical Keyboard", "Tactile keyboard with a compact layout", "Electronics", 4499.0, 22),
+                starterProduct("Noise-Canceling Headphones", "Comfortable over-ear headphones for focused listening", "Electronics", 8999.0, 15),
+                starterProduct("Wireless Earbuds", "Lightweight earbuds with a charging case", "Electronics", 3999.0, 28),
+                starterProduct("Bluetooth Speaker", "Portable speaker for home and travel", "Electronics", 2999.0, 18),
+                starterProduct("USB-C Hub", "Multiport hub for your laptop workspace", "Electronics", 2199.0, 30),
+                starterProduct("Portable SSD", "Fast, compact storage for files on the go", "Electronics", 5499.0, 12),
+                starterProduct("Desk Lamp", "Adjustable warm-light lamp for your desk", "Home & Living", 1599.0, 20),
+                starterProduct("Insulated Water Bottle", "Reusable stainless-steel bottle", "Home & Living", 799.0, 40),
+                starterProduct("Ceramic Mug", "Everyday ceramic mug with a comfortable handle", "Home & Living", 399.0, 35),
+                starterProduct("Canvas Tote Bag", "Reusable carry-all tote for everyday errands", "Accessories", 599.0, 25),
+                starterProduct("Daily Planner", "Undated planner for notes and weekly goals", "Books", 449.0, 60),
+                starterProduct("Yoga Mat", "Comfortable non-slip mat for home practice", "Lifestyle", 1199.0, 20)
+        );
+    }
+
+    private static Product starterProduct(
+            String name,
+            String description,
+            String category,
+            double price,
+            int stockQuantity) {
+        return Product.builder()
+                .name(name)
+                .description(description)
+                .category(category)
+                .price(price)
+                .stockQuantity(stockQuantity)
+                .build();
     }
 
     public ProductDto addProduct(ProductDto dto) {
@@ -97,22 +122,21 @@ public class ProductService {
                     "Minimum price must not be greater than maximum price");
         }
 
-        List<Product> products;
+        String normalizedName = normalizeFilter(name);
+        String normalizedCategory = normalizeFilter(category);
 
-        if (name != null && category != null) {
-            products = productRepository.findByNameContainingIgnoreCaseAndCategoryIgnoreCase(name, category);
-        } else if (name != null) {
-            products = productRepository.findByNameContainingIgnoreCase(name);
-        } else if (category != null) {
-            products = productRepository.findByCategoryIgnoreCase(category);
-        } else if (minPrice != null && maxPrice != null) {
-            products = productRepository.findByPriceBetween(minPrice, maxPrice);
-        } else {
-            products = productRepository.findAll();
-        }
-
-        return products.stream()
+        return productRepository.findAll().stream()
+                .filter(product -> normalizedName == null
+                        || product.getName().toLowerCase(Locale.ROOT).contains(normalizedName))
+                .filter(product -> normalizedCategory == null
+                        || product.getCategory().toLowerCase(Locale.ROOT).equals(normalizedCategory))
+                .filter(product -> minPrice == null || product.getPrice() >= minPrice)
+                .filter(product -> maxPrice == null || product.getPrice() <= maxPrice)
                 .map(ProductDto::fromEntity)
                 .toList();
+    }
+
+    private String normalizeFilter(String value) {
+        return value == null || value.isBlank() ? null : value.trim().toLowerCase(Locale.ROOT);
     }
 }

@@ -28,13 +28,17 @@ public class UserService {
     private final JwtUtil jwtUtil;
     private final AuthenticationManager authenticationManager;
 
-    @Value("${ADMIN_PASSWORD}")
+    @Value("${ADMIN_PASSWORD:}")
     private String adminPassword;
 
     // Seed default admin user on startup
     @PostConstruct
     public void initAdmin() {
         if (!userRepository.existsByUsername("admin")) {
+            if (adminPassword == null || adminPassword.isBlank()) {
+                throw new IllegalStateException("ADMIN_PASSWORD must be set to create the default admin user.");
+            }
+
             User admin = User.builder()
                     .username("admin")
                     .email("admin@epam.com")
@@ -102,15 +106,12 @@ public class UserService {
         return UserDto.fromEntity(user);
     }
 
-    public UserDto updateProfile(String username, RegisterRequest request) {
+    public UserDto updateProfile(String username, ProfileUpdateRequest request) {
         User user = userRepository.findByUsername(username)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found"));
 
         user.setFullName(request.getFullName());
         user.setAddress(request.getAddress());
-        if (request.getPassword() != null && !request.getPassword().isBlank()) {
-            user.setPassword(passwordEncoder.encode(request.getPassword()));
-        }
 
         User updated = userRepository.save(user);
         return UserDto.fromEntity(updated);

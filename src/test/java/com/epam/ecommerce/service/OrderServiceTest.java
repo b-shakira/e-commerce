@@ -49,7 +49,12 @@ class OrderServiceTest {
 
     @BeforeEach
     void setUp() {
-        user = User.builder().id(1L).username("customer").role(User.Role.CUSTOMER).build();
+        user = User.builder()
+                .id(1L)
+                .username("customer")
+                .fullName("Test Customer")
+                .role(User.Role.CUSTOMER)
+                .build();
         product = Product.builder()
                 .id(2L)
                 .name("Keyboard")
@@ -70,7 +75,13 @@ class OrderServiceTest {
         OrderDto result = orderService.placeOrder("customer");
 
         assertThat(result.getTotalAmount()).isEqualTo(50.0);
+        assertThat(result.getCustomerName()).isEqualTo("Test Customer");
+        assertThat(result.getCustomerUsername()).isEqualTo("customer");
         assertThat(result.getItems()).hasSize(1);
+        assertThat(result.getItems().get(0).getProductName()).isEqualTo("Keyboard");
+        assertThat(result.getItems().get(0).getPrice()).isEqualTo(25.0);
+        assertThat(result.getItems().get(0).getQuantity()).isEqualTo(2);
+        assertThat(result.getItems().get(0).getSubtotal()).isEqualTo(50.0);
         assertThat(product.getStockQuantity()).isEqualTo(3);
         assertThat(cart.getItems()).isEmpty();
         verify(orderRepository).save(any(Order.class));

@@ -1,5 +1,6 @@
 package com.epam.ecommerce.controller;
 
+import com.epam.ecommerce.dto.ProfileUpdateRequest;
 import com.epam.ecommerce.dto.RegisterRequest;
 import com.epam.ecommerce.dto.UserDto;
 import com.epam.ecommerce.service.UserService;
@@ -26,7 +27,9 @@ public class UserController {
     }
 
     @PutMapping("/me")
-    public ResponseEntity<UserDto> updateMyProfile(Principal principal, @Valid @RequestBody RegisterRequest request) {
+    public ResponseEntity<UserDto> updateMyProfile(
+            Principal principal,
+            @Valid @RequestBody ProfileUpdateRequest request) {
         UserDto updated = userService.updateProfile(principal.getName(), request);
         return ResponseEntity.ok(updated);
     }

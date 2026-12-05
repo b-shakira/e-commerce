@@ -99,6 +99,9 @@ class OtherControllerTest {
     void getOrderHistoryReturnsOrdersForPrincipal() throws Exception {
         OrderDto order = new OrderDto(
                 7L,
+                1L,
+                "Customer",
+                "customer",
                 LocalDateTime.of(2026, 1, 2, 3, 4),
                 "PLACED",
                 25.0,
@@ -108,7 +111,9 @@ class OtherControllerTest {
         mockMvc.perform(get("/api/orders/history").principal(() -> "customer"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(7))
-                .andExpect(jsonPath("$[0].status").value("PLACED"));
+                .andExpect(jsonPath("$[0].status").value("PLACED"))
+                .andExpect(jsonPath("$[0].customerName").value("Customer"))
+                .andExpect(jsonPath("$[0].customerUsername").value("customer"));
 
         verify(orderService).getUserOrders("customer");
     }

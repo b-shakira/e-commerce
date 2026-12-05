@@ -12,7 +12,9 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.List;
 import java.util.Optional;
+import java.util.stream.StreamSupport;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -75,6 +77,47 @@ class ProductServiceTest {
     }
 
     @Test
+    void searchProductsAppliesNameCategoryAndPriceFiltersTogether() {
+        Product mouse = Product.builder()
+                .id(2L)
+                .name("Wireless Mouse")
+                .category("Electronics")
+                .price(1200.0)
+                .stockQuantity(10)
+                .build();
+        Product expensiveMouse = Product.builder()
+                .id(3L)
+                .name("Gaming Mouse")
+                .category("Electronics")
+                .price(5000.0)
+                .stockQuantity(5)
+                .build();
+        when(productRepository.findAll()).thenReturn(List.of(product, mouse, expensiveMouse));
+
+        List<ProductDto> result = productService.searchProducts(" mouse ", "electronics", 1000.0, 1500.0);
+
+        assertThat(result).extracting(ProductDto::getName).containsExactly("Wireless Mouse");
+    }
+
+    @Test
+    void searchProductsSupportsSingleSidedPriceFilter() {
+        when(productRepository.findAll()).thenReturn(List.of(
+                product,
+                Product.builder()
+                        .id(2L)
+                        .name("Mug")
+                        .category("Home & Living")
+                        .price(399.0)
+                        .stockQuantity(10)
+                        .build()
+        ));
+
+        List<ProductDto> result = productService.searchProducts(null, null, null, 1000.0);
+
+        assertThat(result).extracting(ProductDto::getName).containsExactly("Mug");
+    }
+
+    @Test
     void addProduct_shouldSaveAndReturnDto() {
         ProductDto dto = new ProductDto(null, "Phone", "Smartphone", "Electronics", 20000.0, 10);
         when(productRepository.save(any(Product.class))).thenReturn(product);
@@ -83,5 +126,30 @@ class ProductServiceTest {
 
         assertThat(result).isNotNull();
         verify(productRepository, times(1)).save(any(Product.class));
+    }
+
+    @Test
+    void initProductsAddsMissingStarterProductsWithoutDuplicatingExistingOnes() {
+        List<Product> existingProducts = List.of(
+                Product.builder().name("laptop").build(),
+                Product.builder().name("Wireless Mouse").build(),
+                Product.builder().name("Java Programming Book").build()
+        );
+        when(productRepository.findAll()).thenReturn(existingProducts);
+        when(productRepository.saveAll(any())).thenAnswer(invocation -> {
+            Iterable<Product> products = invocation.getArgument(0);
+            List<Product> addedProducts = StreamSupport.stream(products.spliterator(), false).toList();
+
+            assertThat(addedProducts).hasSize(12)
+                    .extracting(Product::getName)
+                    .contains("Mechanical Keyboard", "Yoga Mat")
+                    .doesNotContain("Laptop", "Wireless Mouse", "Java Programming Book");
+            return addedProducts;
+        });
+
+        productService.initProducts();
+
+        verify(productRepository).findAll();
+        verify(productRepository).saveAll(any());
     }
 }

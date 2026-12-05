@@ -44,6 +44,10 @@ public class User {
     @Builder.Default
     private List<Order> orders = new ArrayList<>();
 
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private List<WishlistItem> wishlistItems = new ArrayList<>();
+
     public enum Role {
         ADMIN,
         CUSTOMER

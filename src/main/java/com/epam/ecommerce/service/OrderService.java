@@ -72,6 +72,7 @@ public class OrderService {
         return OrderDto.fromEntity(savedOrder);
     }
 
+    @Transactional
     public List<OrderDto> getUserOrders(String username) {
         User user = cartService.getCartByUser(username).getUser();
         return orderRepository.findByUser(user).stream()
@@ -79,12 +80,14 @@ public class OrderService {
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public List<OrderDto> getAllOrders() {
         return orderRepository.findAll().stream()
                 .map(OrderDto::fromEntity)
                 .toList();
     }
 
+    @Transactional(readOnly = true)
     public OrderDto getOrderById(Long id, String username, boolean isAdmin) {
         Order order = orderRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Order not found with id: " + id));

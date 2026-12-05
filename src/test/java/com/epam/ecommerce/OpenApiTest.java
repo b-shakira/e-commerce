@@ -4,6 +4,7 @@ import com.epam.ecommerce.repository.CartRepository;
 import com.epam.ecommerce.repository.OrderRepository;
 import com.epam.ecommerce.repository.ProductRepository;
 import com.epam.ecommerce.repository.UserRepository;
+import com.epam.ecommerce.repository.WishlistItemRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
@@ -42,6 +43,9 @@ class OpenApiTest {
 
     @MockitoBean
     private UserRepository userRepository;
+
+    @MockitoBean
+    private WishlistItemRepository wishlistItemRepository;
 
     @Test
     void openApiDocumentContainsConfiguredMetadataAndBearerSecurity() throws Exception {

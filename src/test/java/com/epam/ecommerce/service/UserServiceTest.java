@@ -2,6 +2,7 @@ package com.epam.ecommerce.service;
 
 import com.epam.ecommerce.dto.AuthResponse;
 import com.epam.ecommerce.dto.LoginRequest;
+import com.epam.ecommerce.dto.ProfileUpdateRequest;
 import com.epam.ecommerce.dto.RegisterRequest;
 import com.epam.ecommerce.dto.UserDto;
 import com.epam.ecommerce.exception.BadRequestException;
@@ -17,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Optional;
 
@@ -45,6 +47,45 @@ class UserServiceTest {
 
     @InjectMocks
     private UserService userService;
+
+    @Test
+    void initAdminDoesNotRequirePasswordWhenAdminAlreadyExists() {
+        when(userRepository.existsByUsername("admin")).thenReturn(true);
+
+        userService.initAdmin();
+
+        verify(userRepository).existsByUsername("admin");
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(passwordEncoder, cartRepository);
+    }
+
+    @Test
+    void initAdminRequiresPasswordWhenAdminDoesNotExist() {
+        when(userRepository.existsByUsername("admin")).thenReturn(false);
+
+        assertThatThrownBy(userService::initAdmin)
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessage("ADMIN_PASSWORD must be set to create the default admin user.");
+
+        verify(userRepository, never()).save(any(User.class));
+        verifyNoInteractions(passwordEncoder, cartRepository);
+    }
+
+    @Test
+    void initAdminCreatesAdminAndCartWhenPasswordIsConfigured() {
+        ReflectionTestUtils.setField(userService, "adminPassword", "test-admin-password");
+        when(userRepository.existsByUsername("admin")).thenReturn(false);
+        when(passwordEncoder.encode("test-admin-password")).thenReturn("encoded-password");
+        when(userRepository.save(any(User.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        userService.initAdmin();
+
+        verify(userRepository).save(argThat(admin ->
+                admin.getUsername().equals("admin")
+                        && admin.getPassword().equals("encoded-password")
+                        && admin.getRole() == User.Role.ADMIN));
+        verify(cartRepository).save(argThat(cart -> cart.getUser().getUsername().equals("admin")));
+    }
 
     @Test
     void registerSavesCustomerWithEncodedPasswordAndCart() {
@@ -106,5 +147,30 @@ class UserServiceTest {
         assertThat(result.getToken()).isEqualTo("jwt-token");
         assertThat(result.getUsername()).isEqualTo("customer");
         verify(authenticationManager).authenticate(any(UsernamePasswordAuthenticationToken.class));
+    }
+
+    @Test
+    void updateProfileChangesNameAndAddressWithoutChangingCredentials() {
+        User user = User.builder()
+                .id(1L)
+                .username("customer")
+                .email("customer@example.com")
+                .password("encoded-password")
+                .fullName("Old Name")
+                .address("Old address")
+                .role(User.Role.CUSTOMER)
+                .build();
+        ProfileUpdateRequest request = new ProfileUpdateRequest();
+        request.setFullName("New Name");
+        request.setAddress("New address");
+        when(userRepository.findByUsername("customer")).thenReturn(Optional.of(user));
+        when(userRepository.save(user)).thenReturn(user);
+
+        UserDto result = userService.updateProfile("customer", request);
+
+        assertThat(result.getFullName()).isEqualTo("New Name");
+        assertThat(result.getAddress()).isEqualTo("New address");
+        assertThat(user.getEmail()).isEqualTo("customer@example.com");
+        assertThat(user.getPassword()).isEqualTo("encoded-password");
     }
 }

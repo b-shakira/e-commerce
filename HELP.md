@@ -10,16 +10,15 @@ Spring Boot REST API with JWT authentication and a React storefront. The applica
 
 ## Backend setup
 
-Create a MySQL database named `ecommerce` (or set `DB_URL` to your database). Set the required environment variables in PowerShell before starting the API:
+The tracked `src/main/resources/application.properties` contains shared defaults and optionally imports `src/main/resources/application-local.properties` when run from the project root. That local file is ignored by Git and excluded from the packaged JAR. Set your MySQL password and a long random JWT signing secret in the local file. The seeded admin password is read directly from the `ADMIN_PASSWORD` environment variable, not either properties file. In PowerShell, set it before starting the API:
 
 ```powershell
-$env:DB_USERNAME = "root"
-$env:DB_PASSWORD = "<your-mysql-password>"
-$env:JWT_SECRET = "<a-long-random-signing-secret>"
 $env:ADMIN_PASSWORD = "<a-strong-admin-password>"
 ```
 
-`JWT_SECRET` and `ADMIN_PASSWORD` are required and must not be committed to Git. The default JDBC URL is `jdbc:mysql://localhost:3306/ecommerce?createDatabaseIfNotExist=true&serverTimezone=UTC`. Optional settings include `DB_URL`, `FRONTEND_ORIGIN`, and `jwt.expiration`.
+Do not commit the local file or share its contents.
+
+The default JDBC URL is `jdbc:mysql://localhost:3306/ecommerce?createDatabaseIfNotExist=true&serverTimezone=UTC`. MySQL creates the database if needed and the ORM manages tables. Optional settings include `DB_URL`, `FRONTEND_ORIGIN`, and `jwt.expiration`; environment variables can also override configuration values.
 
 Run the API from the project root:
 

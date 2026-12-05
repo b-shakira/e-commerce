@@ -23,7 +23,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
                 + "org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration,"
                 + "org.springframework.boot.autoconfigure.data.jpa.JpaRepositoriesAutoConfiguration",
         "jwt.secret=test-only-signing-key-that-is-at-least-thirty-two-characters",
-        "ecommerce.admin.password=test-only-admin-password"
+        "ADMIN_PASSWORD=test-only-admin-password"
 })
 @AutoConfigureMockMvc
 class OpenApiTest {

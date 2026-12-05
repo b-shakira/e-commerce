@@ -28,7 +28,7 @@ public class UserService {
     private final JwtUtil jwtUtil;
     private final AuthenticationManager authenticationManager;
 
-    @Value("${ecommerce.admin.password}")
+    @Value("${ADMIN_PASSWORD}")
     private String adminPassword;
 
     // Seed default admin user on startup

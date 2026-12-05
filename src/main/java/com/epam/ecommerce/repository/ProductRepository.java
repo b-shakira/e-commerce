@@ -7,15 +7,19 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface ProductRepository extends JpaRepository<Product, Long> {
+
+    @Override
+    @Query(value = "SELECT * FROM products WHERE id = :id", nativeQuery = true)
+    Optional<Product> findById(@Param("id") Long id);
 
     List<Product> findByNameContainingIgnoreCase(String name);
 
     List<Product> findByCategoryIgnoreCase(String category);
 
-    @Query(value = "SELECT * FROM products WHERE price BETWEEN :minPrice AND :maxPrice", nativeQuery = true)
     List<Product> findByPriceBetween(
             @Param("minPrice") double minPrice,
             @Param("maxPrice") double maxPrice);

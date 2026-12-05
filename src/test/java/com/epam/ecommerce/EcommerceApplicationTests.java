@@ -5,6 +5,9 @@ import com.epam.ecommerce.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+import jakarta.persistence.EntityManager;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -22,14 +25,37 @@ class EcommerceApplicationTests {
 	@Autowired
 	private ProductRepository productRepository;
 
+	@Autowired
+	private EntityManager entityManager;
+
 	@Test
 	void contextLoads() {
 	}
 
 	@Test
-	void priceRangeFinderUsesTheNativeQuery() {
+	@Transactional
+	void findByIdUsesTheNativeQuery() {
 	    Product product = productRepository.save(Product.builder()
-	            .name("Query Test Product")
+	            .name("Native Query Test Product")
+	            .description("Used to verify the product id query")
+	            .category("Tests")
+	            .price(123.45)
+	            .stockQuantity(2)
+	            .build());
+
+	    entityManager.flush();
+	    entityManager.clear();
+
+	    assertThat(productRepository.findById(product.getId()))
+	            .get()
+	            .extracting(Product::getId)
+	            .isEqualTo(product.getId());
+	}
+
+	@Test
+	void priceRangeFinderReturnsMatchingProducts() {
+	    Product product = productRepository.save(Product.builder()
+	            .name("Price Range Test Product")
 	            .description("Used to verify the price range finder")
 	            .category("Tests")
 	            .price(123.45)
